@@ -1,11 +1,14 @@
 package com.example.trabalho_n2
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
@@ -16,8 +19,21 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var inputCodigo: EditText
     private lateinit var botaoConsultar: Button
+    private lateinit var botaoEscanear: Button
     private lateinit var areaResultado: TextView
     private lateinit var progresso: ProgressBar
+    // Abre a tela da câmera e recebe de volta o código lido.
+    private val abrirScanner = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { resultado ->
+        if (resultado.resultCode == Activity.RESULT_OK) {
+            val codigo = resultado.data?.getStringExtra("codigo_barras")
+            if (!codigo.isNullOrBlank()) {
+                inputCodigo.setText(codigo)
+                consultarProduto(codigo)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,13 +41,13 @@ class MainActivity : AppCompatActivity() {
 
         inputCodigo = findViewById(R.id.inputCodigo)
         botaoConsultar = findViewById(R.id.botaoConsultar)
+        botaoEscanear = findViewById(R.id.botaoEscanear)
         areaResultado = findViewById(R.id.areaResultado)
         progresso = findViewById(R.id.progresso)
 
         botaoConsultar.setOnClickListener {
             val codigo = inputCodigo.text.toString().trim()
 
-            // Validação de campo vazio (requisito obrigatório)
             if (codigo.isEmpty()) {
                 inputCodigo.error = "Digite um código de barras"
                 return@setOnClickListener
@@ -39,14 +55,16 @@ class MainActivity : AppCompatActivity() {
 
             consultarProduto(codigo)
         }
+
+        botaoEscanear.setOnClickListener {
+            abrirScanner.launch(Intent(this, ScannerActivity::class.java))
+        }
     }
 
     private fun consultarProduto(codigo: String) {
         progresso.visibility = View.VISIBLE
         areaResultado.text = ""
 
-        // O parâmetro fields limita a resposta apenas aos campos que vamos usar,
-        // deixando o JSON muito menor e o parsing mais simples.
         val url = "https://world.openfoodfacts.org/api/v2/product/$codigo" +
                 "?fields=product_name,brands,quantity,nutrition_grades,ingredients_text"
 
@@ -59,13 +77,6 @@ class MainActivity : AppCompatActivity() {
             { erro ->
                 progresso.visibility = View.GONE
 
-                // Distinção importante:
-                // - networkResponse == null  -> o servidor NÃO respondeu.
-                //   É erro real de conexão (sem internet, timeout, DNS).
-                // - networkResponse != null  -> o servidor RESPONDEU, mas com
-                //   um código de erro HTTP (404, 503...). Não é problema de
-                //   internet do usuário. A Open Food Facts retorna erro HTTP
-                //   para códigos de barras em formato inválido (ex.: 12 dígitos).
                 val resposta = erro.networkResponse
                 if (resposta == null) {
                     areaResultado.text =
@@ -84,9 +95,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tratarResposta(resposta: JSONObject) {
-        // PONTO-CHAVE: produto inexistente com código VÁLIDO volta como
-        // HTTP 200 com status = 0. Por isso o "não encontrado" desse caminho
-        // é tratado AQUI, no sucesso, e não no listener de erro de rede.
         val status = resposta.optInt("status", 0)
         if (status != 1) {
             areaResultado.text = "Produto não encontrado para este código de barras."
@@ -99,8 +107,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // optString com fallback evita quebrar quando um campo não existe
-        // (comum em produtos com cadastro incompleto na base).
         val nome = produto.optString("product_name", "").ifBlank { "Não informado" }
         val marca = produto.optString("brands", "").ifBlank { "Não informada" }
         val quantidade = produto.optString("quantity", "").ifBlank { "Não informada" }
