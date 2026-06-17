@@ -1,72 +1,84 @@
-# NutrInfo - Consulta de Informações Nutricionais (API Open Food Facts)
+# NutrInfo — Versão com Permissão Android
 
 ## Descrição
-Aplicativo Android que consulta informações de produtos alimentícios a partir do
-código de barras. O app é composto por duas telas: uma tela inicial de
-apresentação e a tela de consulta. Na consulta, o usuário digita o código de
-barras de um produto e o app exibe nome, marca, quantidade, Nutri-Score e
-ingredientes, consumindo a API pública do Open Food Facts. Resolve o problema de
-consultar rapidamente dados nutricionais e de composição de um produto sem
-precisar procurar manualmente.
+NutrInfo é um aplicativo Android que consulta informações nutricionais de produtos
+alimentícios a partir do código de barras, usando a API pública Open Food Facts.
+Nesta versão, o app evolui para permitir que o código de barras seja lido pela
+câmera do dispositivo, além da digitação manual, usando a permissão CAMERA do
+Android.
 
-## Telas
-- **Tela inicial (NutrInfo):** apresenta o app e um botão que leva à consulta.
-- **Tela de consulta:** campo para o código de barras, botão de busca e exibição
-  do resultado.
-
-A navegação entre as telas é feita por `Intent`.
+## Relação com a atividade anterior
+Na atividade anterior, o app consultava um produto a partir do código de barras
+**digitado manualmente** pelo usuário, exibindo nome, marca, quantidade,
+Nutri-Score e ingredientes. Nesta versão foi adicionada uma nova forma de entrada:
+o usuário pode **escanear o código de barras com a câmera**, e o app preenche o
+campo e realiza a consulta automaticamente. Toda a funcionalidade anterior (digitar
+o código e consultar a API) continua funcionando; o scanner é um atalho que se
+soma a ela.
 
 ## API utilizada
 - Nome da API: Open Food Facts
 - Endpoint utilizado: `https://world.openfoodfacts.org/api/v2/product/{barcode}`
-- Exemplo de URL consultada: `https://world.openfoodfacts.org/api/v2/product/3017624010701?fields=product_name,brands,quantity,nutrition_grades,ingredients_text`
-- Principais dados retornados: nome do produto, marca, quantidade, Nutri-Score
-  (nutrition_grades) e lista de ingredientes.
+- Dados exibidos no app: nome do produto, marca, quantidade, Nutri-Score e
+  ingredientes.
 
-### Códigos de barras para teste
-Produtos com cadastro completo na base para utilizar como exemplo:
-- `3017624010701` — Nutella (Ferrero)
-- `7622210449283` — Oreo
-- `5449000000996` — Coca-Cola
+## Permissão Android utilizada
+- Permissão escolhida: **CAMERA** (`android.permission.CAMERA`)
+- Onde ela foi declarada no Manifest: no arquivo `AndroidManifest.xml`, junto às
+  demais permissões.
+- Por que essa permissão é necessária para o app: para acessar a câmera do
+  dispositivo e ler o código de barras do produto diretamente, em vez de exigir
+  digitação manual. O app controla a câmera por meio do CameraX e analisa a imagem
+  com o ML Kit, o que torna a permissão CAMERA realmente necessária.
+- Em qual momento do fluxo ela é solicitada ao usuário: quando o usuário toca em
+  "Escanear código de barras" e a tela do scanner é aberta. Se a permissão ainda
+  não tiver sido concedida, ela é solicitada nesse momento (runtime).
 
-> Observação: a base do Open Food Facts é colaborativa. Produtos regionais ou pouco
-> cadastrados podem retornar dados incompletos. Por isso o app exibe "Não informado"
-> quando um campo não existe, em vez de quebrar.
+```xml
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+## Fluxo da permissão
+1. **A permissão já foi concedida:** ao abrir o scanner, o app verifica que a
+   permissão CAMERA já existe e inicia a câmera diretamente.
+2. **O usuário concede a permissão:** o sistema mostra o pedido; ao tocar em
+   "Permitir", a câmera é iniciada e o app passa a procurar o código de barras.
+3. **O usuário nega a permissão:** o app exibe uma mensagem explicando que a
+   câmera não foi liberada e que o código pode ser digitado manualmente, e retorna
+   à tela de consulta **sem travar**. A funcionalidade de digitação continua
+   disponível normalmente.
 
 ## Funcionalidades
-- Tela inicial de apresentação com navegação para a consulta
-- Entrada de dados pelo usuário: código de barras
-- Validação de campo vazio
-- Consulta à API pública
-- Exibição dos dados retornados
-- Tratamento de erro diferenciado:
-  - campo vazio ("Digite um código de barras")
-  - produto não encontrado para código válido (status 0 com HTTP 200)
-  - código em formato inválido ou erro do servidor (resposta HTTP de erro)
-  - falha de conexão (servidor não responde)
+- Consumo de API pública (Open Food Facts)
+- Validação de entrada (campo vazio)
+- Funcionalidade com permissão Android (leitura do código de barras pela câmera)
+- Tratamento de permissão concedida (inicia a câmera e lê o código)
+- Tratamento de permissão negada (avisa o usuário e mantém a digitação manual)
+- Exibição de feedback ao usuário (mensagens de erro, "não encontrado" e resultado)
 
 ## Tecnologias utilizadas
 - Kotlin
 - Android Studio
 - XML
-- Navegação entre Activities (Intent)
-- Volley (biblioteca de requisição HTTP)
-- API pública Open Food Facts
-
-## Permissões utilizadas
-O aplicativo utiliza a permissão INTERNET para realizar requisições à API pública.
-
-```xml
-<uses-permission android:name="android.permission.INTERNET" />
-```
+- Navegação entre Activities (Intent / Activity Result API)
+- Volley (requisição HTTP à API)
+- CameraX (controle da câmera)
+- ML Kit Barcode Scanning (leitura do código de barras)
+- Permissão Android: CAMERA
 
 ## Como executar o projeto
 1. Clonar este repositório.
 2. Abrir o projeto no Android Studio.
 3. Aguardar a sincronização do Gradle.
-4. Executar o app em um emulador ou dispositivo físico.
-5. Na tela inicial, tocar no botão para abrir a consulta.
-6. Informar um código de barras válido e realizar a consulta.
+4. Executar em emulador ou dispositivo físico.
+5. Testar a funcionalidade de API digitando um código de barras (ex.: 3017624010701).
+6. Testar a funcionalidade que solicita permissão tocando em "Escanear código de
+   barras" e autorizando o uso da câmera.
+
+> Observação sobre teste no emulador: para o scanner ler um código real, configure
+> a câmera traseira do emulador como Webcam0 (no Device Manager) e aponte para o
+> código de barras de um produto. Em dispositivo físico, basta apontar a câmera
+> para o produto.
 
 ## Prints do aplicativo
 
@@ -76,15 +88,17 @@ O aplicativo utiliza a permissão INTERNET para realizar requisições à API p�
 ### Tela de consulta
 ![Tela de Consulta](printsprograma/tela_consulta.png)
 
-### Consulta com resultado
-![Consulta realizada com sucesso](printsprograma/consulta_correta.png)
+### Solicitação da permissão de câmera
+![Permissão de câmera](printsprograma/permissao_camera.png)
 
-### Consulta com campo vazio
-![Consulta com campo vazio](printsprograma/consulta_campo_vazio.png)
+### Permissão de câmera negada
+![Permissão de câmera](printsprograma/permissao_negada.png)
 
-### Consulta com código de barras inválido
-![Consulta com código de barras inválido](printsprograma/consulta_codigo_invalido.png)
+### Scanner lendo o código de barras
+![Scanner](printsprograma/tela_scanner.png)
 
+### Resultado de uma consulta feita pelo scanner
+![Resultado via scanner](printsprograma/resultado_scan.png)
 
 ## Autor
 Igor Duarte de Oliveira Almeida
